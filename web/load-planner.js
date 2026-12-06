@@ -65,7 +65,7 @@
     if(total>caps.reduce((a,b)=>a+b,0))return {error:'Los litros solicitados superan la capacidad total.'};
     const points=pointsForSide(station,side),zones=Math.max(1,Math.min(10,Number(station.zonasDescarga||station.zonas)||1)),sign=side==='LEFT'?-1:1;
     const outlets=codes.map(code=>points.filter(({p})=>
-      uppercase(p.codigoProducto)===code && (p.lado==null || p.lado==='' || p.lado==='BOTH' || p.lado===side) &&
+      uppercase(p.codigoProducto)===code &&
       Number(p.zonaIndex)>=1 && Number(p.zonaIndex)<=zones &&
       Number.isFinite(Number(p.nx))&&Number.isFinite(Number(p.ny))
     ).map(({p,index})=>({index,zone:Number(p.zonaIndex),
