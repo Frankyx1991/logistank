@@ -98,9 +98,10 @@ function openLoad(){
  station=vGas;chosenSide='RIGHT';lastProposal=null;baseScreen();$('zona-carga').style.display='block';renderLoad();
 }
 function gasProductCodes(s,side){
- const points=LogisTankPlanner.toPoints(s);
- return [...new Set(points.filter(p=>p.lado==null||p.lado===''||p.lado==='BOTH'||p.lado===side)
- .map(p=>String(p.codigoProducto||'').trim().toUpperCase()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'es'));
+ // Coincide con el visor: en AMBOS se aprovecha el esquema reflejado.
+ const points=LogisTankPlanner.pointsForSide(s,side).map(entry=>entry.p);
+ return [...new Set(points.map(p=>String(p.codigoProducto||'').trim().toUpperCase())
+   .filter(Boolean))].sort((a,b)=>a.localeCompare(b,'es'));
 }
 function loadInputs(){
  return [...document.querySelectorAll('[data-lt-product]')].reduce((a,e)=>{a[e.dataset.ltProduct]=Number(e.value||0);return a;},{});

@@ -24,6 +24,28 @@
     if(typeof arr==='string'){try{arr=JSON.parse(arr);}catch(_){arr=[];}}
     return Array.isArray(arr)?arr:[];
   };
+  /** Una estación BOTH utiliza un mismo esquema para los dos laterales.
+   * Las fichas antiguas con dos esquemas explícitos se respetan sin sobrescribirlas.
+   * Conservamos el índice original para que la boca propuesta siga identificable.
+   */
+  function pointsForSide(station,side) {
+    const all=toPoints(station).map((p,index)=>({p,index}));
+    const stationSide=uppercase(station&&(station.ladoDescarga||station.lado)||'RIGHT');
+    const chosen=uppercase(side);
+    const isShared=p=>!p.lado||uppercase(p.lado)==='BOTH';
+    if(stationSide!=='BOTH') {
+      return all.filter(({p})=>isShared(p)||uppercase(p.lado)===chosen);
+    }
+    const opposite=chosen==='LEFT'?'RIGHT':'LEFT';
+    const zones=[...new Set(all.map(({p})=>Number(p.zonaIndex)||1))];
+    return zones.flatMap(zone=>{
+      const list=all.filter(({p})=>(Number(p.zonaIndex)||1)===zone);
+      const shared=list.filter(({p})=>isShared(p));
+      const own=list.filter(({p})=>uppercase(p.lado)===chosen);
+      const other=list.filter(({p})=>uppercase(p.lado)===opposite);
+      return own.length&&other.length?[...shared,...own]:[...shared,...own,...other];
+    });
+  }
   function propose(station,tanker,side,request) {
     if(!validTanker(tanker))return {error:'Configura una cisterna válida, de 2 a 6 compartimentos.'};
     const stationSide=uppercase(station&&(station.ladoDescarga||station.lado)||'RIGHT');
@@ -41,9 +63,9 @@
     const codes=[...demands.keys()].sort(),caps=tanker.capacities.slice(),n=caps.length,total=[...demands.values()].reduce((a,b)=>a+b,0);
     if(codes.length>n)return {error:'Hay más productos diferentes que compartimentos; no se pueden mezclar.'};
     if(total>caps.reduce((a,b)=>a+b,0))return {error:'Los litros solicitados superan la capacidad total.'};
-    const points=toPoints(station),zones=Math.max(1,Math.min(10,Number(station.zonasDescarga||station.zonas)||1)),sign=side==='LEFT'?-1:1;
-    const outlets=codes.map(code=>points.map((p,index)=>({p,index})).filter(({p})=>
-      uppercase(p.codigoProducto)===code && (p.lado==null || p.lado==='' || p.lado==='BOTH' || p.lado===side) &&
+    const points=pointsForSide(station,side),zones=Math.max(1,Math.min(10,Number(station.zonasDescarga||station.zonas)||1)),sign=side==='LEFT'?-1:1;
+    const outlets=codes.map(code=>points.filter(({p})=>
+      uppercase(p.codigoProducto)===code &&
       Number(p.zonaIndex)>=1 && Number(p.zonaIndex)<=zones &&
       Number.isFinite(Number(p.nx))&&Number.isFinite(Number(p.ny))
     ).map(({p,index})=>({index,zone:Number(p.zonaIndex),
@@ -138,5 +160,5 @@
       usedCompartments:best.used,estimatedCrossingPairs:best.crossings,estimatedLayoutDistance:best.distance,
       usedOutletCount:new Set(best.selected.map(x=>x[1].index)).size,crossedZones}};
   }
-  return {propose,validTanker,allowedSides,toPoints};
+  return {propose,validTanker,allowedSides,toPoints,pointsForSide};
 });

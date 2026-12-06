@@ -199,7 +199,7 @@
                     <div style="border-top: 1px solid #444; margin: 20px 0;"></div>
                     
                     <label class="form-label text-light fw-bold">Lado de Descarga</label>
-                    <select id="eg-lad" class="form-select mb-3 fw-bold" onchange="dCamEd()">
+                    <select id="eg-lad" class="form-select mb-3 fw-bold" onchange="eMirrorSide='RIGHT';dCamEd()">
                         <option value="RIGHT">DERECHA</option><option value="LEFT">IZQUIERDA</option><option value="BOTH">AMBOS</option>
                     </select>
                     
@@ -387,6 +387,8 @@
         var pendingGas = [], pendingRoutes = [], adminEvents = [];
         var stationSearch = "", routeSearch = "", selectedBrand = null;
         var adminView = 'DRIVERS';
+        // AMBOS: un único esquema editable que se presenta en espejo.
+        var eMirrorSide = 'RIGHT';
         var collatorES = new Intl.Collator('es', {sensitivity:'base',numeric:true});
 
         function el(id) {return document.getElementById(id);}
@@ -823,7 +825,7 @@
             h+='<h5 class="text-center fw-bold my-3">Esquema de descarga</h5>';
             if(lado==='BOTH')h+='<div class="d-flex justify-content-center gap-2 mb-3"><button class="btn btn-sm '+(vLad==='LEFT'?'btn-purple':'btn-outline-secondary')+'" onclick="cLad(&quot;LEFT&quot;)">Izquierda</button><button class="btn btn-sm '+(vLad==='RIGHT'?'btn-purple':'btn-outline-secondary')+'" onclick="cLad(&quot;RIGHT&quot;)">Derecha</button></div>';
             if(zonas>1){h+='<div class="d-flex justify-content-center gap-2 flex-wrap mb-3">';for(var z=1;z<=zonas;z++)h+='<button class="btn btn-sm '+(z===vZon?'btn-purple':'btn-outline-secondary')+'" onclick="cZon('+z+')">Zona '+z+'</button>';h+='</div>';}
-            var left=vLad==='LEFT',list=gL(productos,vZon,left),truck=gC();
+            var left=vLad==='LEFT',visibleProducts=LogisTankPlanner.pointsForSide(s,vLad).map(function(x){return x.p;}),list=gL(visibleProducts,vZon,left),truck=gC();
             h+='<div class="lt-scheme-wrap"><div class="lt-scheme-inner">'+(left?list+truck:truck+list)+'</div></div>';
             if(s.comentarios)h+='<div class="lt-alert mt-3"><b>Comentarios:</b><div style="white-space:pre-wrap">'+esc(s.comentarios)+'</div></div>';
             el('zona-visor').innerHTML=h;
@@ -858,7 +860,7 @@
                 vGas=null;eId = idNew(); ePr = [];
                 document.getElementById("ttl-e-g").innerText = "Nueva Estación"; document.getElementById("eg-marca").value = "REPSOL"; document.getElementById("eg-nom").value = ""; document.getElementById("eg-dir").value = ""; document.getElementById("eg-lad").value = "RIGHT"; document.getElementById("eg-zon").value = 1; document.getElementById("eg-tel").value = ""; document.getElementById("eg-enc-nom").value = ""; document.getElementById("eg-wa").value = ""; document.getElementById("eg-lat").value = ""; document.getElementById("eg-lon").value = ""; document.getElementById("eg-com").value = ""; bd.style.display = "none";
             }
-            eZon = 1; gBotC(); dCamEd();
+            eZon = 1; eMirrorSide = 'RIGHT'; gBotC(); dCamEd();
         }
 
         function aEdR(val) {
@@ -875,14 +877,27 @@
             }
         }
 
+        function eLadoMirror(side) {
+            if(side!=='LEFT'&&side!=='RIGHT')return;
+            eMirrorSide=side;dCamEd();
+        }
         function dCamEd() {
-            var area = document.getElementById("eg-canv"); var iM = document.getElementById("eg-lad").value === "LEFT"; var tZ = parseInt(document.getElementById("eg-zon").value, 10); if (eZon > tZ) eZon = tZ;
+            var area = document.getElementById("eg-canv");
+            var configuredSide = document.getElementById("eg-lad").value;
+            var iM = configuredSide === "LEFT" || (configuredSide === "BOTH" && eMirrorSide === "LEFT");
+            var tZ = Math.max(1,Math.min(10,parseInt(document.getElementById("eg-zon").value,10)||1));
+            if (eZon > tZ) eZon = tZ;
             var zh = "<div class='d-flex justify-content-center gap-2 mb-3'>";
             for (var i = 1; i <= tZ; i++) zh += "<button class='btn btn-sm " + (i === eZon ? "btn-purple" : "btn-outline-light") + "' onclick='eZon=" + i + ";dCamEd()'>ZONA " + i + "</button>";
             zh += "</div>";
+            if(configuredSide==="BOTH"){
+                zh+="<div class='d-flex justify-content-center gap-2 mb-2'><button type='button' class='btn btn-sm "+(iM?"btn-purple":"btn-outline-secondary")+"' onclick='eLadoMirror(&quot;LEFT&quot;)'>Izquierda</button><button type='button' class='btn btn-sm "+(!iM?"btn-purple":"btn-outline-secondary")+"' onclick='eLadoMirror(&quot;RIGHT&quot;)'>Derecha</button></div>";
+                zh+="<p class='small text-center text-muted'>Esquema único: el lado contrario se refleja automáticamente en espejo.</p>";
+            }
+            var allowedIndices=new Set(LogisTankPlanner.pointsForSide({productos:ePr,ladoDescarga:configuredSide},iM?'LEFT':'RIGHT').map(function(x){return x.index;}));
             var ch = "<div class='zone-canvas' style='background:#222;border-radius:12px;border:2px dashed #444'>";
             for (var j = 0; j < ePr.length; j++) {
-                var p = ePr[j]; if (p.zonaIndex !== eZon) continue;
+                var p = ePr[j]; if (Number(p.zonaIndex) !== eZon || !allowedIndices.has(j)) continue;
                 var px=Number(p.nx)||0,py=Number(p.ny)||0;
                 var tx=iM?-px:px,ty=iM?-py:py,ci=gComb(p.codigoProducto);
                 ch += "<div class='fuel-circle draggable shadow' data-idx='" + j + "' style='left:" + (7 + tx) + "px;top:" + (131 + ty) + "px;background:" + ci.b + ";color:" + ci.t + "'>" + esc(ci.s) + "<button class='lt-remove-fuel' type='button' aria-label='Eliminar producto' data-idx='"+j+"' onpointerdown='event.stopPropagation()' onclick='event.stopPropagation(); quitarProducto(Number(this.dataset.idx))'>×</button></div>";
@@ -913,7 +928,12 @@
 
         function aMod() { document.getElementById("m-comb").style.display = "flex"; }
         function cMod() { document.getElementById("m-comb").style.display = "none"; }
-        function addP(val) { ePr.push({ codigoProducto: val, zonaIndex: eZon, nx: 0, ny: 80 }); cMod(); dCamEd(); }
+        function addP(val) {
+            var configuredSide=document.getElementById("eg-lad").value;
+            ePr.push({codigoProducto:val,zonaIndex:eZon,nx:0,ny:80,
+                lado:configuredSide==="BOTH"?"BOTH":configuredSide});
+            cMod();dCamEd();
+        }
         function mostrarLeyenda() { document.getElementById("m-leyenda").style.display = "flex"; }
         function ocultarLeyenda() { document.getElementById("m-leyenda").style.display = "none"; }
 
