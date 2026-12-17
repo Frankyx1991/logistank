@@ -1,0 +1,2 @@
+/* Local system glyphs; no network font dependencies. */
+.bi{display:inline-block;font-style:normal;line-height:1}.bi:before{content:'•'}.bi-geo-alt-fill:before,.bi-pin-map-fill:before{content:'📍'}.bi-telephone-fill:before{content:'☎'}.bi-whatsapp:before{content:'✆'}.bi-info-circle-fill:before{content:'ⓘ'}.bi-truck:before{content:'▰'}.bi-crosshair:before{content:'⌖'}.bi-arrow-repeat:before{content:'↻'}.bi-search:before{content:'⌕'}

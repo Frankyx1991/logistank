@@ -1,0 +1,5 @@
+LOGISTANK WEB 2.0.0 — CANDIDATA
+
+Descomprime el ZIP. En GitHub, sube index.html, sw.js y la carpeta web/ completa a la raíz del repositorio logistank (sin crear una carpeta contenedora adicional). Conserva una copia del ZIP original. No hace falta modificar Google Apps Script ni su URL /exec.
+
+Consulta web/README.md para instalación, alcance y limitaciones. El código está comprobado con 25 pruebas de lógica Node; la prueba en navegador real y en producción está pendiente. No se ha publicado automáticamente.

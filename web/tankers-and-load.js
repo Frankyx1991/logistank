@@ -1,22 +1,13 @@
-/* LogisTank Web 1.8 — cisternas por cuenta y preparador de carga.
- * La copia local NO se sincroniza con Android. La sincronización requiere
- * confirmar un backend compatible y protegido (acción syncTankers).
- */
+/* LogisTank Web 2.0.0 — cisternas por cuenta, IndexedDB y syncTankers. */
 (function(){
 'use strict';
 const $=id=>document.getElementById(id), escapeHtml=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const fmt=n=>Number(n).toLocaleString('es-ES',{maximumFractionDigits:0});
-const storeKey=()=> 'logistank_web_tankers_v1_'+String(user&&user.id||'').replace(/[^a-zA-Z0-9_-]/g,'_');
-let editing=null,station=null,chosenSide='RIGHT',lastProposal=null;
-function state(){
- if(!user||!user.id)return {profiles:[],active:null};
- try{let raw=JSON.parse(localStorage.getItem(storeKey())||'null');
-   if(raw&&Array.isArray(raw.profiles))return {profiles:raw.profiles.filter(LogisTankPlanner.validTanker),active:raw.active||null};}catch(_){}
- return {profiles:[],active:null};
-}
-function save(s){const valid=s.profiles.filter(LogisTankPlanner.validTanker);localStorage.setItem(storeKey(),JSON.stringify({profiles:valid,active:valid.some(x=>x.number===s.active)?s.active:null}));}
+const fmt=n=>String(Number(n));
+let editing=null,station=null,chosenSide='RIGHT',lastProposal=null,renderedTanker=null;
+function state(){return LTOffline.tankers();}
 function selected(){let s=state();return s.profiles.find(x=>x.number===s.active)||null;}
-function notice(){return '<div class="lt-web-alert"><strong>Almacenamiento local:</strong> tus cisternas y la selección activa se guardan solo en este navegador y en este dispositivo. No se han sincronizado con Android ni con Google Sheets. Evita borrar los datos del navegador antes de exportarlos.</div>';}
+function notice(){return '<p class="lt-web-muted">Cisternas sincronizadas por cuenta. Los cambios sin conexión se guardan en este dispositivo.</p>';}
+
 function baseScreen(){ocultarTodo();$('nav-superior').style.display='none';$('btn-fab').style.display='none';$('zona-cisternas').style.display='none';$('zona-carga').style.display='none';resetMessage();window.scrollTo({top:0});}
 function tankerVisual(t,assign){
  let count=t.capacities.length;
@@ -34,12 +25,12 @@ function openTankers(){
 function renderTankers(){
  let s=state(),active=selected();
  let h='<div class="lt-web-panel"><div class="lt-web-actions justify-content-between"><h2 class="m-0">Cisternas</h2><button class="btn btn-outline-secondary" onclick="irPestana(\'GAS\')">← Volver</button></div><p class="lt-web-muted mt-2">Cada cisterna tiene entre 2 y 6 compartimentos, numerados del 1 delantero al último trasero.</p>';
- h+='<div class="lt-web-success">Cisterna activa: <strong>'+(active?escapeHtml(active.number):'ninguna')+'</strong></div>'+notice()+'<button class="btn btn-purple mt-2" onclick="LTWeb.editTanker()">+ Crear cisterna</button></div>';
+ h+='<div class="lt-web-success">Cisterna activa: <strong>'+(active?escapeHtml(active.number):'ninguna')+'</strong></div>'+notice()+(user.r!=='INVITADO'?'<button class="btn btn-purple mt-2" onclick="LTWeb.editTanker()">+ Crear cisterna</button>':'')+'</div>';
  for(const p of s.profiles.slice().sort((a,b)=>String(a.number).localeCompare(String(b.number),'es',{numeric:true}))){
   h+='<article class="lt-web-panel"><div class="lt-web-actions justify-content-between"><h3 class="m-0">N.º '+escapeHtml(p.number)+'</h3>'+(p.number===s.active?'<span class="badge bg-success">Activa</span>':'')+'</div>';
   h+='<div class="lt-web-muted">'+p.capacities.length+' compartimentos · '+fmt(p.capacities.reduce((a,b)=>a+b,0))+' L · Descarga: '+({BOTH:'ambos lados',RIGHT:'derecha',LEFT:'izquierda'}[p.dischargeSide])+'</div>'+tankerVisual(p);
   h+='<div class="lt-web-actions mt-3">';
-  if(p.number!==s.active)h+='<button class="btn btn-success btn-sm" onclick="LTWeb.selectTanker(this.dataset.num)" data-num="'+escapeHtml(p.number)+'">Seleccionar</button>';
+  if(p.number!==s.active&&user.r!=='INVITADO')h+='<button class="btn btn-success btn-sm" onclick="LTWeb.selectTanker(this.dataset.num)" data-num="'+escapeHtml(p.number)+'">Seleccionar</button>';
   if(user.r!=='INVITADO')h+='<button class="btn btn-outline-primary btn-sm" onclick="LTWeb.editTanker(this.dataset.num)" data-num="'+escapeHtml(p.number)+'">Editar</button><button class="btn btn-outline-danger btn-sm" onclick="LTWeb.deleteTanker(this.dataset.num)" data-num="'+escapeHtml(p.number)+'">Eliminar</button>';
   h+='</div></article>';
  }
@@ -74,32 +65,31 @@ function totalCapacity(){
  const values=[...document.querySelectorAll('.lt-cap-input')].map(n=>Number(n.value));
  $('lt-tanker-total').textContent='Capacidad total: '+fmt(values.reduce((a,b)=>a+(Number.isFinite(b)?b:0),0))+' L';
 }
-function saveTanker(event){
+async function saveTanker(event){
  event.preventDefault();
  const number=$('lt-tanker-number').value.trim(),capacities=[...document.querySelectorAll('.lt-cap-input')].map(x=>Number(x.value));
  const profile={number,capacities,dischargeSide:$('lt-tanker-side').value};
  if(!LogisTankPlanner.validTanker(profile))return alert('Comprueba identificador, capacidades enteras (1–100000 L) y lados.');
  const s=state();
  if(s.profiles.some(p=>p.number.toLowerCase()===number.toLowerCase()&&p.number!==editing))return alert('Ya existe una cisterna con ese número.');
- if(editing)s.profiles=s.profiles.filter(x=>x.number!==editing);
- s.profiles.push(profile);
- if(s.active===editing)s.active=number;
- if(!s.active)s.active=number;
- save(s);editing=null;renderTankers();
+ const ops=[{kind:'SAVE',originalNumber:editing,profile}];
+ if(!s.active)ops.push({kind:'SELECT',number});
+ const btn=event.submitter;if(btn)btn.disabled=true;
+ try{await LTOffline.queueTanker(ops);editing=null;renderTankers();}catch(e){alert(e.message);}finally{if(btn)btn.disabled=false;}
 }
-function deleteTanker(number){
- if(user.r==='INVITADO')return;
- if(!confirm('¿Eliminar la cisterna '+number+' de este navegador?'))return;
- const s=state();s.profiles=s.profiles.filter(x=>x.number!==number);if(s.active===number)s.active=null;save(s);renderTankers();
+async function deleteTanker(number){
+ if(user.r==='INVITADO'||!confirm('¿Eliminar la cisterna '+number+'?'))return;
+ try{await LTOffline.queueTanker([{kind:'DELETE',number}]);renderTankers();}catch(e){alert(e.message);}
 }
-function selectTanker(number){const s=state();if(!s.profiles.some(x=>x.number===number))return;s.active=number;save(s);renderTankers();}
+async function selectTanker(number){if(user.r==='INVITADO'||!state().profiles.some(x=>x.number===number))return;try{await LTOffline.queueTanker([{kind:'SELECT',number}]);renderTankers();}catch(e){alert(e.message);}}
+
 function openLoad(){
  if(!user||!vGas)return;
  station=vGas;chosenSide='RIGHT';lastProposal=null;baseScreen();$('zona-carga').style.display='block';renderLoad();
 }
 function gasProductCodes(s,side){
- const points=LogisTankPlanner.toPoints(s);
- return [...new Set(points.filter(p=>p.lado==null||p.lado===''||p.lado==='BOTH'||p.lado===side)
+ const points=LogisTankPlanner.visiblePoints(s,side);
+ return [...new Set(points
  .map(p=>String(p.codigoProducto||'').trim().toUpperCase()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'es'));
 }
 function loadInputs(){
@@ -109,7 +99,7 @@ function changeSide(side){
  const previous=loadInputs();chosenSide=side;lastProposal=null;renderLoad(previous);
 }
 function renderLoad(previous){
- const t=selected(),s=station,allow=t?LogisTankPlanner.allowedSides(t.dischargeSide,String(s.ladoDescarga||s.lado||'RIGHT')):[];
+ const t=selected(),s=station;renderedTanker=JSON.stringify(t);const allow=t?LogisTankPlanner.allowedSides(t.dischargeSide,String(s.ladoDescarga||s.lado||'RIGHT')):[];
  if(!allow.includes(chosenSide))chosenSide=allow[0]||'RIGHT';
  const codes=gasProductCodes(s,chosenSide);
  let h='<div class="lt-web-panel"><div class="lt-web-actions justify-content-between"><h2 class="m-0">Preparar carga</h2><button class="btn btn-outline-secondary" onclick="LTWeb.closeLoad()">← Volver</button></div><h3 class="fs-5 mt-3">'+escapeHtml(s.nombre)+'</h3>';
@@ -137,6 +127,8 @@ function calculate(e){
  e.preventDefault();
  const t=selected();
  if(!t)return;
+ if(JSON.stringify(t)!==renderedTanker){const previous=loadInputs();renderLoad(previous);return alert('La cisterna activa o sus capacidades han cambiado. Revisa los datos y vuelve a calcular.');}
+ const live=bdG.find(x=>String(x.id)===String(station.id));if(!live||JSON.stringify(live)!==JSON.stringify(station)){return alert('La ficha ha cambiado. Vuelve a abrir Preparar carga para revisar el esquema actualizado.');}
  const result=LogisTankPlanner.propose(station,t,chosenSide,loadInputs());lastProposal=result;
  if(result.error){$('lt-proposal').innerHTML='<div class="lt-web-error mt-3">'+escapeHtml(result.error)+'</div>';return;}
  const p=result.proposal;

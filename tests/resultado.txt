@@ -1,0 +1,29 @@
+PASS descarga inicial de cuatro colecciones
+PASS manifiesto con revisiones opacas
+PASS sin cambios conserva instancias de colecciones
+PASS delta aplica alta y baja
+PASS delta no modifica la copia anterior
+PASS rechaza cuenta distinta
+PASS rechaza protocolo distinto
+PASS rechaza respuesta incompleta sin vaciar caché
+PASS rechaza delta sin copia inicial
+PASS rechaza revisión de formato inválido
+PASS rechaza identificadores duplicados
+PASS rechaza datos con identificador discordante
+PASS conserva borradores y cola al reemplazar snapshot
+PASS revisión base capturable antes de editar
+PASS alta cisterna y selección optimistas
+PASS baja de cisterna activa local
+PASS importación conserva perfil remoto coincidente
+PASS espejo de ficha antigua con un solo lado
+PASS conservación de esquemas independientes existentes
+PASS esquema común BOTH visible a ambos lados
+PASS planificador: 35000 L con exclusividad y capacidades
+PASS planificador admite llenado parcial
+PASS planificador rechaza combinación volumétrica imposible
+PASS planificador rechaza lateral incompatible
+PASS identificador cisterna incompatible con Sheets rechazado
+TOTAL 25 / 25
+
+Sintaxis: 6 archivos/bloques JavaScript, 35 manejadores HTML. URL y recursos locales comprobados.
+Prueba Chromium: BLOQUEADA por política del entorno (ERR_BLOCKED_BY_ADMINISTRATOR).
